@@ -54,3 +54,16 @@ CREATE TABLE IF NOT EXISTS known_devices (
 -- Seed a test user (password: password123 — BCrypt hash)
 INSERT IGNORE INTO users (email, full_name, password_hash) VALUES
 ('admin@g13.com', 'Admin User', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');
+
+-- Admin config table (created automatically by JPA, but seed defaults)
+CREATE TABLE IF NOT EXISTS admin_config (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    max_failed_attempts INT DEFAULT 5,
+    velocity_window_seconds INT DEFAULT 60,
+    flagged_countries VARCHAR(1000) DEFAULT '',
+    impossible_travel_enabled BOOLEAN DEFAULT TRUE,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO admin_config (id, max_failed_attempts, velocity_window_seconds, flagged_countries, impossible_travel_enabled)
+VALUES (1, 5, 60, '', TRUE);

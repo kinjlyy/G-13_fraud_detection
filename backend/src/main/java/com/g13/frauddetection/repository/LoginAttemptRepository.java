@@ -26,4 +26,23 @@ public interface LoginAttemptRepository extends JpaRepository<LoginAttempt, Long
     long countBlockedAttemptsByIp(@Param("ip") String ipAddress, @Param("since") LocalDateTime since);
 
     List<LoginAttempt> findTop10ByOrderByTimestampDesc();
+
+    // ── Admin Dashboard Queries ──
+
+    @Query("SELECT COUNT(la) FROM LoginAttempt la WHERE la.timestamp > :since")
+    long countLoginsSince(@Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(la) FROM LoginAttempt la WHERE la.riskScore > :threshold AND la.timestamp > :since")
+    long countSuspiciousSince(@Param("threshold") double threshold, @Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(la) FROM LoginAttempt la WHERE la.riskScore > :threshold AND la.timestamp > :since")
+    long countActiveThreats(@Param("threshold") double threshold, @Param("since") LocalDateTime since);
+
+    @Query("SELECT la FROM LoginAttempt la WHERE la.timestamp > :since AND la.latitude IS NOT NULL AND la.longitude IS NOT NULL ORDER BY la.timestamp DESC")
+    List<LoginAttempt> findTodayWithCoordinates(@Param("since") LocalDateTime since);
+
+    @Query("SELECT la FROM LoginAttempt la LEFT JOIN FETCH la.user ORDER BY la.timestamp DESC")
+    List<LoginAttempt> findAllWithUserOrderByTimestampDesc();
+
+    List<LoginAttempt> findTop100ByOrderByTimestampDesc();
 }

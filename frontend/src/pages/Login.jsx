@@ -26,17 +26,33 @@ function Login() {
 
       switch (data.status) {
         case 'SUCCESS':
-          // Store token for future requests
+          // Store token and user info for future requests/dashboard
           if (data.token) localStorage.setItem('token', data.token);
+          if (data.userName) localStorage.setItem('userName', data.userName);
+          if (data.lastLoginCity) localStorage.setItem('lastLoginCity', data.lastLoginCity);
+          if (data.lastLoginCountry) localStorage.setItem('lastLoginCountry', data.lastLoginCountry);
           navigate('/dashboard');
           break;
 
         case 'MFA_REQUIRED':
-          navigate('/otp', { state: { email } });
+          navigate('/otp', { 
+            state: { 
+              email, 
+              sessionToken: data.sessionToken,
+              reasons: data.reasons,
+              riskScore: data.riskScore
+            } 
+          });
           break;
 
         case 'BLOCKED':
-          navigate('/blocked', { state: { message: data.message } });
+          navigate('/blocked', { 
+            state: { 
+              message: data.message,
+              reasons: data.reasons,
+              blockedUntil: data.blockedUntil
+            } 
+          });
           break;
 
         case 'INVALID_CREDENTIALS':
@@ -56,7 +72,8 @@ function Login() {
 
   return (
     <div className="page-center">
-      <div className="card">
+      <div className={`card ${loading ? 'scanning' : ''}`}>
+        {loading && <div className="scanner-line"></div>}
         {/* Brand */}
         <div className="brand">
           <div className="brand-icon">🛡️</div>
@@ -88,6 +105,7 @@ function Login() {
               required
               autoComplete="email"
               autoFocus
+              disabled={loading}
             />
           </div>
 
@@ -104,6 +122,7 @@ function Login() {
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="current-password"
+              disabled={loading}
             />
           </div>
 
@@ -115,7 +134,7 @@ function Login() {
             {loading ? (
               <>
                 <span className="btn-spinner" />
-                Authenticating...
+                Analyzing Risk...
               </>
             ) : (
               'Sign In'

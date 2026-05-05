@@ -159,6 +159,25 @@ a:hover {
   100% { background-position: -200% 0; }
 }
 
+/* Login Scanning Animation */
+.card.scanning .scanner-line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 4px;
+    background: var(--primary);
+    box-shadow: 0 0 10px var(--primary), 0 0 20px var(--accent);
+    animation: scan 1.5s ease-in-out infinite alternate;
+    z-index: 10;
+    opacity: 0.8;
+}
+
+@keyframes scan {
+    0% { top: 0; }
+    100% { top: 100%; }
+}
+
 /* ── Logo / Branding ── */
 .brand {
   text-align: center;
@@ -241,6 +260,11 @@ a:hover {
   border-color: var(--text-muted);
 }
 
+.form-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 /* ── Buttons ── */
 .btn {
   display: inline-flex;
@@ -317,15 +341,46 @@ a:hover {
   80% { transform: translateX(4px); }
 }
 
+/* ── Risk Alert ── */
+.risk-alert {
+    background: var(--warning-bg);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    border-radius: var(--radius-sm);
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+    color: var(--warning);
+    font-size: 0.875rem;
+}
+.risk-alert ul {
+    margin-top: 0.5rem;
+    padding-left: 1.5rem;
+}
+.risk-alert li {
+    margin-bottom: 0.25rem;
+}
+
 /* ── Blocked Screen ── */
+.blocked-card {
+    border-top: 3px solid var(--danger);
+}
+.blocked-card::before {
+    display: none; /* remove default gradient */
+}
+
 .blocked-screen {
   text-align: center;
 }
 
+.blocked-icon-container {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 1.5rem;
+}
+
 .blocked-icon {
-  width: 80px;
-  height: 80px;
-  margin: 0 auto 1.5rem;
+  width: 100%;
+  height: 100%;
   background: var(--danger-bg);
   border-radius: 50%;
   display: flex;
@@ -333,12 +388,25 @@ a:hover {
   justify-content: center;
   font-size: 2rem;
   border: 2px solid rgba(239, 68, 68, 0.2);
-  animation: pulse-danger 2s ease-in-out infinite;
+  position: relative;
+  z-index: 2;
+}
+
+.blocked-pulse {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: rgba(239, 68, 68, 0.2);
+    z-index: 1;
+    animation: pulse-danger 2s ease-in-out infinite;
 }
 
 @keyframes pulse-danger {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.2); }
-  50% { box-shadow: 0 0 0 16px rgba(239, 68, 68, 0); }
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
 }
 
 .blocked-screen h2 {
@@ -348,11 +416,45 @@ a:hover {
   margin-bottom: 0.5rem;
 }
 
-.blocked-screen p {
+.blocked-message {
   color: var(--text-secondary);
   font-size: 0.9375rem;
   line-height: 1.6;
   margin-bottom: 1.5rem;
+}
+
+.block-reasons {
+    background: rgba(239, 68, 68, 0.05);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    border-radius: var(--radius-sm);
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+    text-align: left;
+}
+.block-reasons h3 {
+    font-size: 0.875rem;
+    color: var(--danger);
+    margin-bottom: 0.5rem;
+}
+.block-reasons ul {
+    padding-left: 1.5rem;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+}
+
+.block-timer {
+    margin-bottom: 1.5rem;
+}
+.block-timer p {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    margin-bottom: 0.25rem;
+}
+.timer-display {
+    font-size: 2rem;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--danger);
+    font-weight: 700;
 }
 
 /* ── Dashboard ── */
@@ -426,6 +528,31 @@ a:hover {
   font-size: 0.9375rem;
 }
 
+.dashboard-cards {
+    display: flex;
+    gap: 1rem;
+    margin-top: 2rem;
+    justify-content: center;
+}
+.info-card {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    padding: 1.5rem;
+    border-radius: var(--radius-sm);
+    min-width: 200px;
+}
+.info-card h3 {
+    font-size: 0.875rem;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+}
+.info-card p {
+    font-size: 1rem;
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+
 .btn-logout {
   padding: 0.5rem 1.25rem;
   background: var(--bg-input);
@@ -472,13 +599,38 @@ a:hover {
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px var(--primary-glow);
 }
+.otp-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
 
 .otp-info {
   text-align: center;
   color: var(--text-secondary);
   font-size: 0.875rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
+
+.timer-container {
+    text-align: center;
+    margin-bottom: 1.5rem;
+}
+.timer {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--primary);
+}
+.timer.timer-danger {
+    color: var(--danger);
+    animation: blink-danger 1s infinite;
+}
+
+@keyframes blink-danger {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
 
 .otp-resend {
   text-align: center;
@@ -496,10 +648,15 @@ a:hover {
   transition: var(--transition);
 }
 
-.otp-resend button:hover {
+.otp-resend button:hover:not(:disabled) {
   color: var(--primary-hover);
   text-decoration: underline;
 }
+.otp-resend button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 
 /* ── Utilities ── */
 .mt-1 { margin-top: 0.5rem; }

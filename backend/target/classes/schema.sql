@@ -5,6 +5,7 @@
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(255) NOT NULL UNIQUE,
+    full_name VARCHAR(255),
     password_hash VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_users_email (email)
@@ -51,5 +52,5 @@ CREATE TABLE IF NOT EXISTS known_devices (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Seed a test user (password: password123 — BCrypt hash)
-INSERT IGNORE INTO users (email, password_hash) VALUES
-('admin@g13.com', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');
+INSERT IGNORE INTO users (email, full_name, password_hash) VALUES
+('admin@g13.com', 'Admin User', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');

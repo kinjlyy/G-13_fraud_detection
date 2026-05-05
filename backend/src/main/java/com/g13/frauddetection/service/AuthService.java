@@ -14,6 +14,7 @@ import com.g13.frauddetection.repository.BlockedIpRepository;
 import com.g13.frauddetection.repository.KnownDeviceRepository;
 import com.g13.frauddetection.repository.LoginAttemptRepository;
 import com.g13.frauddetection.repository.UserRepository;
+import com.g13.frauddetection.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -52,6 +55,8 @@ public class AuthService {
     private final VelocityService velocityService;
     private final RiskEngineService riskEngineService;
     private final EmailService emailService;
+    private final JwtUtil jwtUtil;
+    private final OtpService otpService;
 
     @Value("${risk.block.duration-minutes}")
     private int blockDurationMinutes;
@@ -81,6 +86,7 @@ public class AuthService {
                     .status(LoginResponse.Status.BLOCKED)
                     .message("Too many login attempts. Please try again later.")
                     .riskScore(100.0)
+                    .reasons(List.of("Rate limit exceeded — too many requests from this IP"))
                     .build();
         }
 
@@ -92,6 +98,7 @@ public class AuthService {
                     .status(LoginResponse.Status.BLOCKED)
                     .message("Your IP address has been blocked due to suspicious activity.")
                     .riskScore(100.0)
+                    .reasons(List.of("IP address temporarily blocked due to prior suspicious activity"))
                     .build();
         }
 
@@ -134,6 +141,19 @@ public class AuthService {
         // ═══════════════════════════════════════════════════════════════
         RiskResult riskResult = riskEngineService.evaluate(user, geoData, deviceInfo, clientIp, timestamp);
 
+        // ── Get last login info for dashboard ────────────────────────────
+        String lastCity = null;
+        String lastCountry = null;
+        List<LoginAttempt> lastLogins = loginAttemptRepository.findByUser_IdOrderByTimestampDesc(user.getId());
+        if (!lastLogins.isEmpty()) {
+            LoginAttempt last = lastLogins.get(0);
+            lastCity = last.getCity();
+            lastCountry = last.getCountry();
+        }
+
+        // Determine display name
+        String displayName = user.getName() != null ? user.getName() : user.getEmail().split("@")[0];
+
         // ── Step 8: Enforce action based on risk score ────────────────────
         LoginResponse response;
 
@@ -147,6 +167,9 @@ public class AuthService {
                 // Send security alert email
                 emailService.sendSecurityAlert(user.getEmail(), riskResult);
 
+                // Calculate blocked-until timestamp
+                LocalDateTime blockedUntil = LocalDateTime.now().plusMinutes(blockDurationMinutes);
+
                 saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
                         (double) riskResult.getScore(), "BLOCKED",
                         String.join("; ", riskResult.getReasons()));
@@ -155,18 +178,24 @@ public class AuthService {
                         .status(LoginResponse.Status.BLOCKED)
                         .message("Login blocked due to suspicious activity. A security alert has been sent to your email.")
                         .riskScore((double) riskResult.getScore())
+                        .reasons(riskResult.getReasons())
+                        .blockedUntil(blockedUntil.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
                         .build();
             }
             case MFA -> {
                 log.info("🔐 MFA REQUIRED — Score: {} | Reasons: {}", riskResult.getScore(), riskResult.getReasons());
 
-                // Generate and send OTP
+                // Generate OTP and session token
                 String otpCode = emailService.generateOtp();
+                String sessionToken = otpService.generateSessionToken();
+
+                // Store OTP in Redis with 5-minute TTL
+                otpService.storeOtp(sessionToken, user.getEmail(), otpCode);
+
+                // Send OTP email
                 emailService.sendOtpEmail(user.getEmail(), otpCode);
 
-                // Store OTP in Redis with 10-minute TTL (for verification in Part 3)
-                // For now, log it for testing
-                log.info("🔑 OTP Generated: {} (for {})", otpCode, user.getEmail());
+                log.info("🔑 OTP Generated: {} | Session: {} (for {})", otpCode, sessionToken, user.getEmail());
 
                 saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
                         (double) riskResult.getScore(), "MFA_REQUIRED",
@@ -176,6 +205,9 @@ public class AuthService {
                         .status(LoginResponse.Status.MFA_REQUIRED)
                         .message("Additional verification required. Check your email for a verification code.")
                         .riskScore((double) riskResult.getScore())
+                        .sessionToken(sessionToken)
+                        .userName(displayName)
+                        .reasons(riskResult.getReasons())
                         .build();
             }
             default -> { // ALLOW
@@ -188,6 +220,9 @@ public class AuthService {
                 velocityService.reset(clientIp);
                 rateLimitService.resetLimit(clientIp);
 
+                // Generate real JWT token
+                String jwtToken = jwtUtil.generateToken(user.getEmail());
+
                 saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
                         (double) riskResult.getScore(), "ALLOWED",
                         riskResult.getReasons().isEmpty() ? null : String.join("; ", riskResult.getReasons()));
@@ -196,7 +231,10 @@ public class AuthService {
                         .status(LoginResponse.Status.SUCCESS)
                         .message("Login successful.")
                         .riskScore((double) riskResult.getScore())
-                        .token("placeholder-jwt-token")
+                        .token(jwtToken)
+                        .userName(displayName)
+                        .lastLoginCity(lastCity)
+                        .lastLoginCountry(lastCountry)
                         .build();
             }
         }

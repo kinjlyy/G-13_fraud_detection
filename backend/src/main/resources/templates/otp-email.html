@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0; padding:0; background-color:#0a0a0f; font-family:'Segoe UI',Roboto,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0a0a0f; padding:40px 20px;">
+    <tr>
+        <td align="center">
+            <table width="480" cellpadding="0" cellspacing="0" style="background-color:#16161f; border-radius:16px; border:1px solid #2a2a3a; overflow:hidden;">
+                <!-- Header Gradient Bar -->
+                <tr>
+                    <td style="height:4px; background:linear-gradient(90deg, #6366f1, #06b6d4, #6366f1);"></td>
+                </tr>
+
+                <!-- Logo + Brand -->
+                <tr>
+                    <td align="center" style="padding:32px 40px 16px;">
+                        <div style="width:48px; height:48px; background:linear-gradient(135deg, #6366f1, #06b6d4); border-radius:12px; line-height:48px; font-size:24px; text-align:center;">
+                            🔐
+                        </div>
+                        <h1 style="color:#f1f1f4; font-size:22px; font-weight:700; margin:16px 0 4px;">
+                            Verify Your Identity
+                        </h1>
+                        <p style="color:#9292a8; font-size:14px; margin:0;">
+                            G-13 Fraud Detection System
+                        </p>
+                    </td>
+                </tr>
+
+                <!-- Body -->
+                <tr>
+                    <td style="padding:8px 40px 32px;">
+                        <p style="color:#9292a8; font-size:14px; line-height:1.6; text-align:center;">
+                            We detected a login attempt for <strong style="color:#f1f1f4;" th:text="${email}">user@example.com</strong>.
+                            Enter this code to verify your identity:
+                        </p>
+
+                        <!-- OTP Code -->
+                        <div style="text-align:center; margin:24px 0;">
+                            <div style="display:inline-block; background:#1a1a25; border:2px solid #6366f1; border-radius:12px; padding:16px 32px; letter-spacing:8px;">
+                                <span style="color:#f1f1f4; font-size:32px; font-weight:800; font-family:'Courier New',monospace;" th:text="${otpCode}">123456</span>
+                            </div>
+                        </div>
+
+                        <p style="color:#5a5a72; font-size:13px; text-align:center; line-height:1.6;">
+                            This code expires in <strong style="color:#f59e0b;" th:text="${expiry}">10 minutes</strong>.<br>
+                            If you didn't request this, ignore this email or contact support.
+                        </p>
+                    </td>
+                </tr>
+
+                <!-- Footer -->
+                <tr>
+                    <td style="padding:20px 40px; border-top:1px solid #2a2a3a; text-align:center;">
+                        <p style="color:#5a5a72; font-size:12px; margin:0;">
+                            &copy; <span th:text="${year}">2026</span> G-13 Sentinel &middot; Fraud Detection System
+                        </p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

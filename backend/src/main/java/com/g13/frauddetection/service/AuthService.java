@@ -4,15 +4,20 @@ import com.g13.frauddetection.dto.DeviceInfo;
 import com.g13.frauddetection.dto.GeoLocationData;
 import com.g13.frauddetection.dto.LoginRequest;
 import com.g13.frauddetection.dto.LoginResponse;
+import com.g13.frauddetection.dto.RiskResult;
 import com.g13.frauddetection.filter.LoginMetadataFilter;
+import com.g13.frauddetection.model.BlockedIp;
+import com.g13.frauddetection.model.KnownDevice;
 import com.g13.frauddetection.model.LoginAttempt;
 import com.g13.frauddetection.model.User;
 import com.g13.frauddetection.repository.BlockedIpRepository;
+import com.g13.frauddetection.repository.KnownDeviceRepository;
 import com.g13.frauddetection.repository.LoginAttemptRepository;
 import com.g13.frauddetection.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +32,9 @@ import java.util.Optional;
  *   2. IP block check
  *   3. Credential validation
  *   4. Metadata capture (IP, geo, device)
- *   5. Login attempt persistence
+ *   5. ▶ RISK ENGINE EVALUATION ◀
+ *   6. Action enforcement (ALLOW / MFA / BLOCK)
+ *   7. Login attempt persistence
  */
 @Slf4j
 @Service
@@ -37,10 +44,17 @@ public class AuthService {
     private final UserRepository userRepository;
     private final LoginAttemptRepository loginAttemptRepository;
     private final BlockedIpRepository blockedIpRepository;
+    private final KnownDeviceRepository knownDeviceRepository;
     private final PasswordEncoder passwordEncoder;
     private final GeoLocationService geoLocationService;
     private final DeviceFingerprintService deviceFingerprintService;
     private final RateLimitService rateLimitService;
+    private final VelocityService velocityService;
+    private final RiskEngineService riskEngineService;
+    private final EmailService emailService;
+
+    @Value("${risk.block.duration-minutes}")
+    private int blockDurationMinutes;
 
     @Transactional
     public LoginResponse login(LoginRequest loginRequest, HttpServletRequest request) {
@@ -62,7 +76,7 @@ public class AuthService {
         // ── Step 2: Rate limit check (Redis velocity layer) ──────────────
         if (rateLimitService.isRateLimited(clientIp)) {
             log.warn("🚫 IP {} is rate-limited", clientIp);
-            saveLoginAttempt(null, clientIp, userAgent, null, null, 100.0, "RATE_LIMITED");
+            saveLoginAttempt(null, clientIp, userAgent, null, null, 100.0, "RATE_LIMITED", "Rate limit exceeded");
             return LoginResponse.builder()
                     .status(LoginResponse.Status.BLOCKED)
                     .message("Too many login attempts. Please try again later.")
@@ -73,7 +87,7 @@ public class AuthService {
         // ── Step 3: Check if IP is blocked ───────────────────────────────
         if (blockedIpRepository.isIpCurrentlyBlocked(clientIp, LocalDateTime.now())) {
             log.warn("🚫 IP {} is blocked", clientIp);
-            saveLoginAttempt(null, clientIp, userAgent, null, null, 100.0, "IP_BLOCKED");
+            saveLoginAttempt(null, clientIp, userAgent, null, null, 100.0, "IP_BLOCKED", "IP is blocked");
             return LoginResponse.builder()
                     .status(LoginResponse.Status.BLOCKED)
                     .message("Your IP address has been blocked due to suspicious activity.")
@@ -84,7 +98,7 @@ public class AuthService {
         // ── Step 4: Record attempt in Redis ──────────────────────────────
         rateLimitService.recordAttempt(clientIp);
 
-        // ── Step 5: Fetch geolocation and device info (async-ready) ──────
+        // ── Step 5: Fetch geolocation and device info ────────────────────
         GeoLocationData geoData = geoLocationService.getGeoLocation(clientIp);
         DeviceInfo deviceInfo = deviceFingerprintService.parseUserAgent(userAgent);
 
@@ -93,7 +107,8 @@ public class AuthService {
 
         if (userOpt.isEmpty()) {
             log.warn("❌ User not found: {}", loginRequest.getEmail());
-            saveLoginAttempt(null, clientIp, userAgent, geoData, deviceInfo, 0.0, "INVALID_CREDENTIALS");
+            velocityService.recordFailedAttempt(clientIp);
+            saveLoginAttempt(null, clientIp, userAgent, geoData, deviceInfo, 0.0, "INVALID_CREDENTIALS", null);
             return LoginResponse.builder()
                     .status(LoginResponse.Status.INVALID_CREDENTIALS)
                     .message("Invalid email or password.")
@@ -105,7 +120,8 @@ public class AuthService {
 
         if (!passwordEncoder.matches(loginRequest.getPassword(), user.getPasswordHash())) {
             log.warn("❌ Invalid password for: {}", loginRequest.getEmail());
-            saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo, 0.0, "INVALID_CREDENTIALS");
+            velocityService.recordFailedAttempt(clientIp);
+            saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo, 0.0, "INVALID_CREDENTIALS", null);
             return LoginResponse.builder()
                     .status(LoginResponse.Status.INVALID_CREDENTIALS)
                     .message("Invalid email or password.")
@@ -113,19 +129,79 @@ public class AuthService {
                     .build();
         }
 
-        // ── Step 7: Successful login — capture everything ────────────────
-        log.info("✅ Login successful for: {}", loginRequest.getEmail());
-        saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo, 0.0, "ALLOWED");
+        // ═══════════════════════════════════════════════════════════════
+        //  Step 7: ▶ RUN RISK ENGINE ◀
+        // ═══════════════════════════════════════════════════════════════
+        RiskResult riskResult = riskEngineService.evaluate(user, geoData, deviceInfo, clientIp, timestamp);
 
-        // Reset rate limit on success
-        rateLimitService.resetLimit(clientIp);
+        // ── Step 8: Enforce action based on risk score ────────────────────
+        LoginResponse response;
 
-        return LoginResponse.builder()
-                .status(LoginResponse.Status.SUCCESS)
-                .message("Login successful.")
-                .riskScore(0.0)
-                .token("placeholder-jwt-token") // Will be replaced in Part 2
-                .build();
+        switch (riskResult.getAction()) {
+            case BLOCK -> {
+                log.warn("🚫 LOGIN BLOCKED — Score: {} | Reasons: {}", riskResult.getScore(), riskResult.getReasons());
+
+                // Block the IP for configured duration
+                blockIp(clientIp, "Risk score " + riskResult.getScore() + ": " + riskResult.getReasons());
+
+                // Send security alert email
+                emailService.sendSecurityAlert(user.getEmail(), riskResult);
+
+                saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
+                        (double) riskResult.getScore(), "BLOCKED",
+                        String.join("; ", riskResult.getReasons()));
+
+                response = LoginResponse.builder()
+                        .status(LoginResponse.Status.BLOCKED)
+                        .message("Login blocked due to suspicious activity. A security alert has been sent to your email.")
+                        .riskScore((double) riskResult.getScore())
+                        .build();
+            }
+            case MFA -> {
+                log.info("🔐 MFA REQUIRED — Score: {} | Reasons: {}", riskResult.getScore(), riskResult.getReasons());
+
+                // Generate and send OTP
+                String otpCode = emailService.generateOtp();
+                emailService.sendOtpEmail(user.getEmail(), otpCode);
+
+                // Store OTP in Redis with 10-minute TTL (for verification in Part 3)
+                // For now, log it for testing
+                log.info("🔑 OTP Generated: {} (for {})", otpCode, user.getEmail());
+
+                saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
+                        (double) riskResult.getScore(), "MFA_REQUIRED",
+                        String.join("; ", riskResult.getReasons()));
+
+                response = LoginResponse.builder()
+                        .status(LoginResponse.Status.MFA_REQUIRED)
+                        .message("Additional verification required. Check your email for a verification code.")
+                        .riskScore((double) riskResult.getScore())
+                        .build();
+            }
+            default -> { // ALLOW
+                log.info("✅ LOGIN ALLOWED — Score: {}", riskResult.getScore());
+
+                // Register this device as known (so it won't trigger "new device" next time)
+                registerKnownDevice(user, deviceInfo);
+
+                // Reset velocity + rate limit counters
+                velocityService.reset(clientIp);
+                rateLimitService.resetLimit(clientIp);
+
+                saveLoginAttempt(user, clientIp, userAgent, geoData, deviceInfo,
+                        (double) riskResult.getScore(), "ALLOWED",
+                        riskResult.getReasons().isEmpty() ? null : String.join("; ", riskResult.getReasons()));
+
+                response = LoginResponse.builder()
+                        .status(LoginResponse.Status.SUCCESS)
+                        .message("Login successful.")
+                        .riskScore((double) riskResult.getScore())
+                        .token("placeholder-jwt-token")
+                        .build();
+            }
+        }
+
+        return response;
     }
 
     /**
@@ -133,7 +209,7 @@ public class AuthService {
      */
     private void saveLoginAttempt(User user, String clientIp, String userAgent,
                                    GeoLocationData geoData, DeviceInfo deviceInfo,
-                                   Double riskScore, String actionTaken) {
+                                   Double riskScore, String actionTaken, String riskReasons) {
         try {
             LoginAttempt attempt = LoginAttempt.builder()
                     .user(user)
@@ -147,12 +223,62 @@ public class AuthService {
                     .browser(deviceInfo != null ? deviceInfo.getBrowser() : null)
                     .riskScore(riskScore)
                     .actionTaken(actionTaken)
+                    .riskReasons(riskReasons)
                     .build();
 
             loginAttemptRepository.save(attempt);
             log.info("💾 Login attempt saved: IP={}, Action={}, Risk={}", clientIp, actionTaken, riskScore);
         } catch (Exception e) {
             log.error("Failed to save login attempt: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Block an IP address for the configured duration.
+     */
+    private void blockIp(String ipAddress, String reason) {
+        try {
+            if (!blockedIpRepository.existsByIpAddress(ipAddress)) {
+                BlockedIp blocked = BlockedIp.builder()
+                        .ipAddress(ipAddress)
+                        .reason(reason)
+                        .expiresAt(LocalDateTime.now().plusMinutes(blockDurationMinutes))
+                        .build();
+                blockedIpRepository.save(blocked);
+                log.warn("🔒 IP {} blocked for {} minutes: {}", ipAddress, blockDurationMinutes, reason);
+            }
+        } catch (Exception e) {
+            log.error("Failed to block IP {}: {}", ipAddress, e.getMessage());
+        }
+    }
+
+    /**
+     * Register a device as known for the user (prevents future "new device" flags).
+     */
+    private void registerKnownDevice(User user, DeviceInfo deviceInfo) {
+        try {
+            if (deviceInfo == null || deviceInfo.getFingerprint() == null) return;
+
+            boolean exists = knownDeviceRepository.existsByUser_IdAndDeviceFingerprint(
+                    user.getId(), deviceInfo.getFingerprint());
+
+            if (!exists) {
+                KnownDevice device = KnownDevice.builder()
+                        .user(user)
+                        .deviceFingerprint(deviceInfo.getFingerprint())
+                        .build();
+                knownDeviceRepository.save(device);
+                log.info("📱 New device registered for user {}: {}", user.getEmail(), deviceInfo.getFingerprint());
+            } else {
+                // Update last_seen timestamp
+                knownDeviceRepository.findByUser_IdAndDeviceFingerprint(user.getId(), deviceInfo.getFingerprint())
+                        .ifPresent(d -> {
+                            d.setLastSeen(LocalDateTime.now());
+                            knownDeviceRepository.save(d);
+                        });
+            }
+        } catch (Exception e) {
+            log.error("Failed to register known device: {}", e.getMessage());
         }
     }
 }

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0; padding:0; background-color:#0a0a0f; font-family:'Segoe UI',Roboto,Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0a0a0f; padding:40px 20px;">
+    <tr>
+        <td align="center">
+            <table width="520" cellpadding="0" cellspacing="0" style="background-color:#16161f; border-radius:16px; border:1px solid #2a2a3a; overflow:hidden;">
+                <!-- Red Alert Bar -->
+                <tr>
+                    <td style="height:4px; background:linear-gradient(90deg, #ef4444, #f59e0b, #ef4444);"></td>
+                </tr>
+
+                <!-- Logo + Brand -->
+                <tr>
+                    <td align="center" style="padding:32px 40px 16px;">
+                        <div style="width:56px; height:56px; background:rgba(239,68,68,0.15); border:2px solid rgba(239,68,68,0.3); border-radius:50%; line-height:56px; font-size:28px; text-align:center;">
+                            🚨
+                        </div>
+                        <h1 style="color:#ef4444; font-size:22px; font-weight:700; margin:16px 0 4px;">
+                            Suspicious Login Detected
+                        </h1>
+                        <p style="color:#9292a8; font-size:14px; margin:0;">
+                            G-13 Fraud Detection System
+                        </p>
+                    </td>
+                </tr>
+
+                <!-- Body -->
+                <tr>
+                    <td style="padding:8px 40px 24px;">
+                        <p style="color:#9292a8; font-size:14px; line-height:1.6; text-align:center;">
+                            We detected a suspicious login attempt on your account
+                            <strong style="color:#f1f1f4;" th:text="${email}">user@example.com</strong>.
+                        </p>
+
+                        <!-- Risk Score Badge -->
+                        <div style="text-align:center; margin:20px 0;">
+                            <div style="display:inline-block; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:12px; padding:12px 24px;">
+                                <span style="color:#ef4444; font-size:14px; font-weight:600;">Risk Score: </span>
+                                <span style="color:#ef4444; font-size:28px; font-weight:800;" th:text="${score}">78</span>
+                                <span style="color:#ef4444; font-size:14px;">/100</span>
+                                <span style="display:block; color:#f59e0b; font-size:13px; font-weight:600; margin-top:4px;" th:text="'Action: ' + ${action}">Action: BLOCK</span>
+                            </div>
+                        </div>
+
+                        <!-- Login Details -->
+                        <table width="100%" cellpadding="0" cellspacing="0" style="background:#1a1a25; border-radius:12px; border:1px solid #2a2a3a; margin:20px 0;">
+                            <tr>
+                                <td style="padding:16px 20px; border-bottom:1px solid #2a2a3a;">
+                                    <span style="color:#5a5a72; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Login Details</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:12px 20px;">
+                                    <table width="100%" cellpadding="4" cellspacing="0">
+                                        <tr>
+                                            <td style="color:#9292a8; font-size:13px; width:100px;">IP Address</td>
+                                            <td style="color:#f1f1f4; font-size:13px; font-family:'Courier New',monospace;" th:text="${ip}">203.0.113.42</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="color:#9292a8; font-size:13px;">Location</td>
+                                            <td style="color:#f1f1f4; font-size:13px;" th:text="${city} + ', ' + ${country}">Mumbai, IN</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="color:#9292a8; font-size:13px;">Device</td>
+                                            <td style="color:#f1f1f4; font-size:13px;" th:text="${device}">Computer</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="color:#9292a8; font-size:13px;">Browser</td>
+                                            <td style="color:#f1f1f4; font-size:13px;" th:text="${browser}">Chrome 120</td>
+                                        </tr>
+                                        <tr>
+                                            <td style="color:#9292a8; font-size:13px;">Time</td>
+                                            <td style="color:#f1f1f4; font-size:13px;" th:text="${timestamp}">Jan 15, 2026 03:42:15</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- Risk Reasons -->
+                        <table width="100%" cellpadding="0" cellspacing="0" style="background:#1a1a25; border-radius:12px; border:1px solid #2a2a3a; margin:16px 0;">
+                            <tr>
+                                <td style="padding:16px 20px; border-bottom:1px solid #2a2a3a;">
+                                    <span style="color:#5a5a72; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Triggered Risk Factors</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding:12px 20px;">
+                                    <table width="100%" cellpadding="4" cellspacing="0">
+                                        <tr th:each="reason : ${reasons}">
+                                            <td style="color:#f59e0b; font-size:13px; width:20px;">⚠️</td>
+                                            <td style="color:#f1f1f4; font-size:13px;" th:text="${reason}">Suspicious activity</td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <p style="color:#5a5a72; font-size:13px; text-align:center; line-height:1.6; margin-top:20px;">
+                            If this was you, no action is needed.<br>
+                            If you don't recognize this activity,
+                            <strong style="color:#6366f1;">change your password immediately</strong>.
+                        </p>
+                    </td>
+                </tr>
+
+                <!-- Footer -->
+                <tr>
+                    <td style="padding:20px 40px; border-top:1px solid #2a2a3a; text-align:center;">
+                        <p style="color:#5a5a72; font-size:12px; margin:0;">
+                            &copy; <span th:text="${year}">2026</span> G-13 Sentinel &middot; Fraud Detection System
+                        </p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

@@ -39,6 +39,7 @@ public class SecurityConfig {
                     "/api/auth/**",
                     "/api/health",
                     "/api/admin/**",
+                    "/api/risk/**",
                     "/error"
                 ).permitAll()
                 .anyRequest().authenticated()
